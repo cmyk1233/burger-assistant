@@ -1,0 +1,13 @@
+{
+  "name": "@burger/backend",
+  "private": true,
+  "version": "0.2.0",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "tsc && node --input-type=module -e \"import { copyFileSync } from 'node:fs'; copyFileSync('package.json', 'dist/package.json')\"",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.mjs",
+    "benchmark": "node test/benchmark.mjs"
+  }
+}

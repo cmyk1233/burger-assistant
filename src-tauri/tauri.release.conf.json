@@ -1,0 +1,17 @@
+{
+  "bundle": {
+    "targets": ["nsis"],
+    "resources": {
+      "../LICENSE": "licenses/Burger.txt",
+      "redistribute/THIRD-PARTY-NOTICES.txt": "licenses/Third-party.txt",
+      "redistribute/node/node.exe": "runtime/node.exe",
+      "redistribute/node/LICENSE": "licenses/Node.js.txt"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "displayLanguageSelector": false
+      }
+    }
+  }
+}

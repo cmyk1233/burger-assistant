@@ -1,0 +1,30 @@
+name: Windows
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.15.1'
+          cache: npm
+      - run: npm.cmd ci
+      - run: npm.cmd test
+      - run: npm.cmd run package:windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Burger-Windows-x64
+          path: |
+            release/*-setup.exe
+            release/SHA256SUMS.txt
+          if-no-files-found: error

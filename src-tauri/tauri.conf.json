@@ -1,0 +1,35 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "Burger",
+  "version": "0.2.0",
+  "identifier": "app.burger.desktop",
+  "build": {
+    "beforeDevCommand": "npm run dev:desktop",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Burger",
+        "width": 1360,
+        "height": 840,
+        "minWidth": 760,
+        "minHeight": 620,
+        "theme": "Dark"
+      }
+    ]
+  },
+  "bundle": {
+    "active": true,
+    "resources": {
+      "../backend/dist/": "backend/",
+      "../backend/knowledge/import_library.py": "knowledge/import_library.py",
+      "../backend/knowledge/schema.sql": "knowledge/schema.sql",
+      "../backend/knowledge/requirements.txt": "knowledge/requirements.txt"
+    },
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.icns", "icons/icon.ico"]
+  }
+}
