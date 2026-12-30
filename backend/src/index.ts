@@ -20,6 +20,7 @@ import { Jobs } from './jobs.js';
 import { addVerifiedFacts } from './facts.js';
 import { ByteLRU,mib } from './infra.js';
 import { ComputerFiles } from './files.js';
+import { WindowControls } from './window-controls.js';
 
 const home=resolve(process.argv[2]??'data');
 mkdirSync(home,{recursive:true});
@@ -33,6 +34,7 @@ const catalog=new Catalog(directory);
 const profile=new Profile(directory);
 const launcher=new Launcher(profile);
 const files=new ComputerFiles(profile);
+const windows=new WindowControls();
 const local=new LocalModel(home);
 const nomic=new Nomic(directory,home);
 const ollama=new Ollama();
@@ -189,6 +191,13 @@ async function handle({method,params={}}:Request) {
   if(method==='system') return snapshot();
   if(method==='knowledge') {
     if(params.action==='emergency-stop') {computer.forEach(controller=>controller.abort());return;}
+    if(params.action==='window-list')return windows.windows();
+    if(params.action==='window-buttons')return windows.buttons(Number(params.handle??0));
+    if(params.action==='window-press') {
+      if(params.confirmed!==true)throw new Error('Confirm the button press.');
+      return runComputer('windows',new AbortController().signal,async signal=>({
+        text:`Pressed ${await windows.press(Number(params.handle??0),String(params.id??''),signal)}.`,origin:'desktop',sources:[]}));
+    }
     if(params.action==='files-roots')return files.roots();
     if(params.action==='files-allow')return files.add(String(params.path??''));
     if(params.action==='files-revoke')return files.remove(String(params.path??''));

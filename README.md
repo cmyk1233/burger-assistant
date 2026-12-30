@@ -31,6 +31,7 @@ Build a native installer with `npm run package:desktop`. This verifies the pinne
 
 - Open **Apps & Websites** to search apps registered with the Windows Start menu, bookmark a website, and favorite frequently used shortcuts. Try `Open Calculator`, `Launch Blender`, `Open the Discord app`, or `Visit GitHub`. Burger asks you to select an item when several apps match the same name.
 - In **Computer Files**, allow folders or drive roots to search. Try `Find file called project notes`, then choose a result to preview or open. Search skips hidden and protected folders and stays on the device.
+- On Windows, **Computer Files → Open windows** can inspect accessible buttons in an open app. Choose a window, then confirm the button you want Burger to press. The interface uses Windows UI Automation and keeps the window and button list local.
 - When local evidence falls short, Burger can check Wikipedia or MDN and return a relevant answer with its source. Turn **Allow online research and approved downloads** off in Knowledge & Memory to keep searches local. Explicitly saved offline and privacy settings are respected.
 - Press **Ctrl+K** to focus the command bar. Use **Space** or click Burger to talk, and press **Esc** to cancel. Native voice uses Windows speech recognition and read-aloud.
 - Ask `What is the captial of frnace?` to try a misspelled question. Follow `What engine does a 2013 Ford Taurus Limited have?` with `How much horsepower does it make?` to test vehicle context. Use `Search the library for solar eclipses` for passages.

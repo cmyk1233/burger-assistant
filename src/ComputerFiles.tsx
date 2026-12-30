@@ -5,6 +5,8 @@ import { assistant } from './local';
 type Match={id:string;name:string;path:string;folder:boolean};
 type Search={matches:Match[];limited:boolean};
 type Preview={name:string;text:string;truncated:boolean};
+type WindowItem={handle:number;name:string};
+type Control={id:string;name:string};
 
 export function ComputerFiles({onClose}:{onClose:()=>void}) {
   const dialog=useRef<HTMLDialogElement>(null);
@@ -15,6 +17,11 @@ export function ComputerFiles({onClose}:{onClose:()=>void}) {
   const [preview,setPreview]=useState<Preview>();
   const [status,setStatus]=useState('');
   const [busy,setBusy]=useState(false);
+  const [view,setView]=useState<'files'|'windows'>('files');
+  const [windows,setWindows]=useState<WindowItem[]>([]);
+  const [selected,setSelected]=useState<WindowItem>();
+  const [buttons,setButtons]=useState<Control[]>([]);
+  const [confirm,setConfirm]=useState<Control>();
 
   useEffect(()=>{
     dialog.current?.showModal();
@@ -34,8 +41,46 @@ export function ComputerFiles({onClose}:{onClose:()=>void}) {
         <div><h2 id="computer-files-title">Computer Files</h2><p>Find, preview, and open files on folders or drives you allow.</p></div>
         <button type="button" className="icon-button knowledge-close" onClick={onClose} aria-label="Close Computer Files"><X size={19}/></button>
       </header>
+      {/Windows/i.test(navigator.userAgent)&&<nav className="knowledge-tabs" aria-label="Computer controls">
+        <button onClick={()=>{setView('files');setStatus('');}} aria-current={view==='files'?'page':undefined}>Files</button>
+        <button onClick={()=>{setView('windows');setStatus('');}} aria-current={view==='windows'?'page':undefined}>Open windows</button>
+      </nav>}
       {status&&<p role="status" className="knowledge-status">{status}</p>}
-      <div className="knowledge-content">
+      {view==='windows'?<div className="knowledge-content">
+        <button type="button" className="knowledge-primary" disabled={busy} onClick={()=>void perform(async()=>{
+          setConfirm(undefined);setSelected(undefined);setButtons([]);
+          const results=await assistant.knowledge<WindowItem[]>('window-list');
+          setWindows(results);
+          if(!results.length)setStatus('No other open windows were found.');
+        })}>Scan open windows</button>
+        <ul className="launcher-list">
+          {windows.map(item=><li className="launcher-item" key={item.handle}>
+            <div className="launcher-item-text"><strong>{item.name}</strong></div>
+            <button type="button" className="knowledge-button" disabled={busy} onClick={()=>void perform(async()=>{
+              setButtons([]);setConfirm(undefined);setSelected(item);
+              const results=await assistant.knowledge<Control[]>('window-buttons',{handle:item.handle});
+              setButtons(results);
+              if(!results.length)setStatus('This window did not expose any available buttons.');
+            })}>Show buttons</button>
+          </li>)}
+        </ul>
+        {selected&&buttons.length>0&&<section className="knowledge-block">
+          <h3>{selected.name}</h3>
+          <div className="knowledge-actions">
+            {buttons.map(button=><button type="button" className="knowledge-button" key={button.id} disabled={busy}
+              onClick={()=>setConfirm(button)}>{button.name}</button>)}
+          </div>
+          {confirm&&<div className="knowledge-actions">
+            <p>Press “{confirm.name}” in {selected.name}?</p>
+            <button type="button" className="knowledge-primary" disabled={busy} onClick={()=>void perform(async()=>{
+              await assistant.knowledge('window-press',{handle:selected.handle,id:confirm.id,confirmed:true});
+              setStatus(`Pressed ${confirm.name}.`);setConfirm(undefined);
+              setButtons(await assistant.knowledge<Control[]>('window-buttons',{handle:selected.handle}));
+            })}>Confirm press</button>
+            <button type="button" className="knowledge-button" onClick={()=>setConfirm(undefined)} disabled={busy}>Cancel</button>
+          </div>}
+        </section>}
+      </div>:<div className="knowledge-content">
         <form className="launcher-toolbar" onSubmit={event=>{
           event.preventDefault();
           void perform(async()=>{setRoots(await assistant.knowledge<string[]>('files-allow',{path}));setPath('');});
@@ -64,7 +109,7 @@ export function ComputerFiles({onClose}:{onClose:()=>void}) {
           </li>)}
         </ul>
         {preview&&<section className="knowledge-detail"><h3>{preview.name}</h3><pre className="knowledge-entry-text">{preview.text}</pre>{preview.truncated&&<p>Preview limited to 24 KiB.</p>}</section>}
-      </div>
+      </div>}
     </div>
   </dialog>;
 }
