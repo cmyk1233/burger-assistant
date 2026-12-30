@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0
+
+- Understand natural app-opening commands such as “Could you open Discord for me?”
+- Search user-approved drives and folders, preview text locally, and open supported documents.
+- Try source-linked research when local evidence or local inference cannot answer. Private and offline sessions stay local.
+- Build Windows x64, Linux x64, and macOS packages. The offline library can be expanded from a compressed pack.
+
 ## 0.2.0
 
 - Open Windows apps by name through the Start menu. Use the Apps & Websites panel to find apps, open links, and save favorites.

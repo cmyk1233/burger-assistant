@@ -109,7 +109,7 @@ export async function downloadArchive(dataset:Dataset,directory:string,rate:numb
   try {
     let result:Run|undefined;
     for(let attempt=0;attempt<3;attempt++) {
-      result=await runner('curl.exe',['--fail','--silent','--show-error','--proto','=https','--proto-redir','=https',
+      result=await runner(process.platform==='win32'?'curl.exe':'curl',['--fail','--silent','--show-error','--proto','=https','--proto-redir','=https',
         '--max-time','240','--connect-timeout','15','--speed-time','20','--speed-limit','1024','--limit-rate',`${rate}k`,
         '--continue-at','-','--max-filesize',String(dataset.archiveLimit),'--output',partial,dataset.url],{signal});
       if(result.code===0) break;

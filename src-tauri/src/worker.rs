@@ -35,7 +35,11 @@ impl Runtime {
             .resource_dir()
             .map_err(|error| error.to_string())?;
         let bundled = resources.join("backend/index.js");
-        let runtime = resources.join("runtime/node.exe");
+        let runtime = resources.join(if cfg!(windows) {
+            "runtime/node.exe"
+        } else {
+            "runtime/node"
+        });
         let installed = runtime.is_file() || !workspace.join("package.json").is_file();
         let script = if installed && bundled.is_file() {
             bundled

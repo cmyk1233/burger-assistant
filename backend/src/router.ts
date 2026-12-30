@@ -1,3 +1,4 @@
+import { coverage, research } from './research.js';
 import { ByteLRU,day,mib,sha } from './infra.js';
 import { calculation,contextPlan, type Plan } from './query.js';
 import type { Answer, Settings } from './contracts.js';
@@ -41,24 +42,6 @@ export class InFlight<T> {
   }
 }
 
-async function research(question:string,signal:AbortSignal):Promise<Answer|undefined> {
-  if (containsSecret(question) || /\b(?:my|password|account|address|phone|email)\b/i.test(question)) return;
-  const topic=question.replace(/^(?:research|look online(?: for)?)\s+/i,'').slice(0,220);
-  const url=new URL('https://en.wikipedia.org/w/api.php');
-  url.search=new URLSearchParams({action:'query',format:'json',formatversion:'2',generator:'search',gsrsearch:topic,
-    gsrnamespace:'0',gsrlimit:'3',prop:'extracts|info|revisions',inprop:'url',exintro:'1',explaintext:'1',exchars:'950',
-    rvprop:'timestamp'}).toString();
-  const result=await fetch(url,{headers:{'User-Agent':'BurgerLocalKnowledge/0.3 (individual desktop knowledge assistant)'},
-    redirect:'error',signal:AbortSignal.any([signal,AbortSignal.timeout(8000)])});
-  if(!result.ok) return;
-  const data=await result.json() as {query?:{pages?:{title:string;fullurl:string;extract:string;revisions?:{timestamp:string}[]}[]}};
-  const pages=data.query?.pages?.filter(page=>page.extract && page.fullurl?.startsWith('https://en.wikipedia.org/wiki/')) ?? [];
-  if(!pages.length) return;
-  return {text:`From the current Wikipedia page for ${pages[0].title}\n\n${pages[0].extract}`,origin:'online',
-    sources:pages.map(page=>({title:page.title,url:page.fullurl,collection:'Wikipedia live lookup',license:'CC BY-SA 4.0',
-      published:page.revisions?.[0]?.timestamp,collected:Date.now()})),verified:false};
-}
-
 const permittedOnline=(settings:Settings)=>settings.online && !settings.private && !['offline','local-only'].includes(settings.mode);
 const cannot=(text:string):Answer=>({text,origin:'unavailable',sources:[]});
 export class Router {
@@ -86,7 +69,7 @@ export class Router {
     const key = sha(`${plan.key}\0${plan.dimensions}`);
     const legacyData=this.legacy.stats();
     const revision=`v3:${this.catalog.revision()}:${this.legacy.revision()}:${legacyData.articles+legacyData.questions}:${legacyData.bytes}`;
-    return this.#pending.run(`${session}:${settings.mode}:${key}:${revision}`,signal,jobSignal=>
+    return this.#pending.run(`${session}:${settings.mode}:${settings.online}:${settings.private}:${key}:${revision}`,signal,jobSignal=>
       this.#route(plan,settings,session,key,revision,voiceFactScope,context.recent.slice(0,-1),jobSignal));
   }
 
@@ -100,10 +83,21 @@ export class Router {
     const directSearch=/^(?:search|look (?:up|in))\s+(?:the\s+)?(?:local\s+)?library\b/i.test(plan.text);
     const allowedCache=!directSearch && !plan.fresh && !plan.sensitive;
     const publicScope='public-knowledge';
-    const privateKey=`${session}:${revision}:${key}`;
+    const privateKey=`${session}:${settings.private}:${settings.online}:${settings.mode}:${revision}:${key}`;
     const semantic=plan.fact && sha(`${plan.fact}:${scope}`);
     const previous=/\b(?:it|its|what about|that one|and the)\b/i.test(plan.text) && !scope ? history.at(-1)??'' : '';
-    const generatedKey=sha(`${key}:${previous}:${settings.ollama}:${settings.model}:${settings.mode}`);
+    const generatedKey=sha(`v4:${key}:${previous}:${settings.ollama}:${settings.model}:${settings.mode}:${settings.online}`);
+    let attempted=false;
+    const lookup=async()=>{
+      if(attempted || !permittedOnline(settings) || directSearch || plan.sensitive || !['question','research'].includes(plan.intent))return;
+      attempted=true;
+      const answer=await research(scope?`${scope} ${plan.text}`:plan.text,signal).catch(()=>undefined);
+      signal.throwIfAborted();
+      if(answer) {
+        if(allowedCache)this.#transient.set(privateKey,answer,Date.now()+60*60_000);
+        return this.record(answer,'online',performance.now()-start);
+      }
+    };
     if (allowedCache) {
       const transient=this.#transient.get(privateKey);
       if (transient) return this.record({...transient,origin:'saved'},'ram',performance.now()-start);
@@ -138,16 +132,14 @@ export class Router {
 
     if ((plan.sensitive || plan.fresh) && !directSearch) {
       if (permittedOnline(settings) && !plan.sensitive && !/\b(?:weather|price|news)\b/i.test(plan.key)) {
-        const answer=await research(plan.text,signal).catch(()=>undefined);
-        signal.throwIfAborted();
-        if(answer) return this.record(answer,'online',performance.now()-start);
+        const answer=await lookup();
+        if(answer)return answer;
       }
       return this.record(cannot('This question needs a current, authoritative source. I can show archive matches with “Search the library for …”, or open an official source in your browser.'),'unavailable',performance.now()-start);
     }
     if (/^(?:research|look online)\b/i.test(plan.key) && permittedOnline(settings)) {
-      const answer=await research(plan.text,signal).catch(()=>undefined);
-      signal.throwIfAborted();
-      if(answer) return this.record(answer,'online',performance.now()-start);
+      const answer=await lookup();
+      if(answer)return answer;
     }
     const searchKey=sha(`${key}:${settings.mode}:${settings.lowResource}`);
     const cachedSearch=settings.private ? undefined : this.profile.getSearch<Candidate[]>(searchKey,revision);
@@ -155,6 +147,11 @@ export class Router {
     const passages=plan.intent==='conversation' ? []
       : cachedSearch ?? await this.retrieval.search(plan,{model:embedding,signal,private:settings.private});
     if (!cachedSearch && !settings.private && !scope && !plan.sensitive) this.profile.storeSearch(searchKey,revision,passages.slice(0,6));
+    const supported=passages.some(hit=>coverage(plan.terms,hit.source.title+' '+hit.text)>=0.75);
+    if(!supported) {
+      const answer=await lookup();
+      if(answer)return answer;
+    }
     const retrieval=performance.now()-start;
     if(directSearch || settings.mode==='economy' || settings.lowResource) return this.record(
       passages.length ? {text:`Closest passage from ${passages[0].source.title}\n\n${passages[0].text}`,origin:'library',verified:false,
@@ -177,12 +174,18 @@ export class Router {
             .catch(()=>this.model.answer(context,evidence,signal,{context:settings.context,tokens:tokenBudget,low:false}))
         : await this.model.answer(context,evidence,signal,{context:settings.context,tokens:tokenBudget,low:false});
       signal.throwIfAborted();
+      if(/\b(?:i (?:do not|don't|cannot|can't) (?:know|verify|determine|find)|insufficient (?:information|evidence)|not enough information)\b/i.test(generated.text)) {
+        const online=await lookup();
+        if(online)return online;
+      }
       const answer:Answer={...generated,origin:'local-model',sources:evidence.map(item=>item.source).filter(source=>source.url),verified:false};
       if (allowedCache && !settings.private) await this.profile.saveAnswer(generatedKey,
         plan.text,`conversation:${session}`,revision,answer,context,Date.now()+day).catch(()=>{});
       return this.record(answer,'local-model',retrieval,performance.now()-generation);
     } catch {
       signal.throwIfAborted();
+      const online=await lookup();
+      if(online)return online;
       return this.record(passages.length ? {text:`I found this related passage from ${passages[0].source.title}.\n\n${passages[0].text}`,
         origin:'library',sources:passages.slice(0,4).map(item=>item.source).filter(source=>source.url)}
         : cannot('I could not verify an answer from the local library, and the local model is unavailable.'),

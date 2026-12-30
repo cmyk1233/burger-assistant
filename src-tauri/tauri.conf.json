@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Burger",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "identifier": "app.burger.desktop",
   "build": {
     "beforeDevCommand": "npm run dev:desktop",
@@ -27,6 +27,7 @@
     "resources": {
       "../backend/dist/": "backend/",
       "../backend/knowledge/import_library.py": "knowledge/import_library.py",
+      "../backend/knowledge/release-library.json": "knowledge/release-library.json",
       "../backend/knowledge/schema.sql": "knowledge/schema.sql",
       "../backend/knowledge/requirements.txt": "knowledge/requirements.txt"
     },

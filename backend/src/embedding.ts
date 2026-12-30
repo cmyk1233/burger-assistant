@@ -25,7 +25,7 @@ export class Nomic implements EmbeddingModel {
   #idle?: ReturnType<typeof setTimeout>;
 
   constructor(directory: string, runtimeDirectory = directory) {
-    this.runner = join(runtimeDirectory,'model','runtime','llama-server.exe');
+    this.runner = join(runtimeDirectory,'model','runtime',process.platform==='win32'?'llama-server.exe':'llama-server');
     this.model = join(runtimeDirectory,'model','nomic-embed-text-v1.5.Q4_K_M.gguf');
   }
   get installed() { return existsSync(this.runner) && existsSync(this.model); }

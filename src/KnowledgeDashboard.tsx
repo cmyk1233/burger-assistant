@@ -286,6 +286,7 @@ function Field({label,value,set,required=false}:{label:string;value:string;set:(
 function Imports({stats,act,queue,busy}:{stats:Metrics;act:Action;queue:Queue;busy:boolean}) {
   const [path,setPath]=useState('');
   const [website,setWebsite]=useState('');
+  const [pack,setPack]=useState('');
   const [target,setTarget]=useState('25');
   const [vectors,setVectors]=useState('2500');
   const [backupPath,setBackupPath]=useState('');
@@ -293,6 +294,15 @@ function Imports({stats,act,queue,busy}:{stats:Metrics;act:Action;queue:Queue;bu
   const [destination,setDestination]=useState('');
   const [full,setFull]=useState(false);
   return <>
+    <section className="knowledge-block"><h3>Full offline library</h3>
+      <p>Expand the release library into an empty data location. You can follow progress below.</p>
+      <form className="knowledge-search" onSubmit={event=>{event.preventDefault();void queue('library-pack',{path:pack});}}>
+        <Field label="Path to knowledge.sqlite.zst" value={pack} set={setPack} required/>
+        <button className="knowledge-primary" disabled={busy||Boolean(stats.storage.legacyBytes)}><FolderInput size={16}/> Install library pack</button>
+        <button type="button" className="knowledge-button" disabled={busy||Boolean(stats.storage.legacyBytes)}
+          onClick={()=>void queue('library-pack',{download:true})}><ArrowDownToLine size={16}/> Download full library</button>
+      </form>
+    </section>
     <section className="knowledge-block"><h3>Approved datasets</h3>
       <div className="knowledge-source-list">
         {stats.sources.map(source=><div key={source.id}>

@@ -1,7 +1,7 @@
 {
   "name": "burger-desktop",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "license": "MIT",
   "type": "module",
   "workspaces": [
@@ -16,7 +16,8 @@
     "test": "npm run build --workspace @burger/backend && npm run test --workspace @burger/backend",
     "benchmark": "npm run build --workspace @burger/backend && npm run benchmark --workspace @burger/backend",
     "tauri": "tauri",
-    "package:windows": "node scripts/package-windows.mjs"
+    "package:windows": "node scripts/package-desktop.mjs",
+    "package:desktop": "node scripts/package-desktop.mjs"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^6.0.0",

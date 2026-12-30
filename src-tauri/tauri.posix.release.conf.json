@@ -1,0 +1,10 @@
+{
+  "bundle": {
+    "resources": {
+      "../LICENSE": "licenses/Burger.txt",
+      "redistribute/THIRD-PARTY-NOTICES.txt": "licenses/Third-party.txt",
+      "redistribute/node/node": "runtime/node",
+      "redistribute/node/LICENSE": "licenses/Node.js.txt"
+    }
+  }
+}

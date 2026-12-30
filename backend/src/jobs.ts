@@ -6,6 +6,7 @@ import { backup,DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Worker } from 'node:worker_threads';
 import { pipeline } from 'node:stream/promises';
+import { Readable } from 'node:stream';
 import type { Candidate, Catalog } from './catalog.js';
 import type { Job } from './contracts.js';
 import { archivePath,capacity,checkCapacity,datasets,downloadArchive,foundationRecords,hashFile,processRun,readDocument,tarDocuments,websiteDocument } from './datasets.js';
@@ -14,6 +15,7 @@ import type { Profile } from './profile.js';
 import { containsSecret } from './profile.js';
 import type { Nomic,VectorIndex } from './embedding.js';
 import { day,fileBytes,mib,sha,transaction } from './infra.js';
+import { installLibrary,partName,partSize,releaseManifest } from './library-pack.js';
 
 type Payload = {source?:string;path?:string;size?:number;limit?:number;includeLegacy?:boolean;destination?:string;automatic?:boolean};
 type Task = Job & {payload:string;created:number};
@@ -122,6 +124,29 @@ export class Jobs {
 
   async #execute(job:Task,payload:Payload,signal:AbortSignal) {
     switch(job.kind) {
+      case 'library-pack': {
+        const remote=payload.source==='release';
+        const path=payload.path??'';
+        if(!remote && (!isAbsolute(path) || !path.toLowerCase().endsWith('.zst')))
+          throw new Error('Choose the knowledge.sqlite.zst file from the full download.');
+        if(existsSync(join(this.directory,'knowledge.sqlite')))throw new Error('This data location already has a knowledge library.');
+        const pack=await releaseManifest();
+        await rm(join(this.directory,'knowledge.sqlite.release-part'),{force:true});
+        this.#room(pack.bytes);
+        const parts=remote?await this.#releaseParts(job,pack.compressedBytes??0,pack.bytes,signal):[];
+        const compressed=parts.length?Readable.from((async function*(){for(const part of parts)yield* createReadStream(part);})()):path;
+        this.#progress(job.id,0,pack.bytes,'Expanding the offline library');
+        try {
+          await installLibrary(compressed,this.directory,pack,signal,
+            bytes=>this.#progress(job.id,bytes,pack.bytes,'Expanding and verifying the offline library'));
+        } catch(error) {
+          if(!signal.aborted && error instanceof Error && /verification failed|ZSTD/i.test(error.message))
+            for(const part of parts)await rm(part,{force:true});
+          throw error;
+        }
+        for(const part of parts)await rm(part,{force:true});
+        return 'The offline knowledge library is ready.';
+      }
       case 'dataset': return payload.source==='bulk' ? this.#bulk(job,payload,signal) : this.#dataset(job,payload,signal);
       case 'document': return this.#document(job,payload,signal);
       case 'website': {
@@ -146,6 +171,30 @@ export class Jobs {
     const settings=this.profile.settings();
     if(!settings.online || settings.mode==='offline' || settings.mode==='local-only') throw new Error('Enable online access in a connected mode to download approved sources.');
     return settings;
+  }
+
+  async #releaseParts(job:Task,total:number,expanded:number,signal:AbortSignal) {
+    const settings=this.#online();
+    if(!Number.isSafeInteger(total)||total<=0)throw new Error('This build has no release library download.');
+    const root=join(this.directory,'release-download');
+    await mkdir(root,{recursive:true});
+    const parts=Array.from({length:Math.ceil(total/partSize)},(_,index)=>join(root,partName(index)));
+    checkCapacity(this.directory,expanded+Math.max(0,total-parts.reduce((sum,part)=>sum+fileBytes(part),0)));
+    for(const [index,part] of parts.entries()) {
+      const expected=Math.min(partSize,total-index*partSize);
+      if(fileBytes(part)===expected)continue;
+      if(fileBytes(part)>expected)await rm(part,{force:true});
+      const url='https://github.com/cmyk1233/burger-assistant/releases/download/library-2023.11/'+partName(index);
+      const timer=setInterval(()=>this.#progress(job.id,index*partSize+fileBytes(part),total,'Downloading the offline library'),1500);
+      try {
+        const response=await processRun(process.platform==='win32'?'curl.exe':'curl',
+          ['--fail','--silent','--show-error','--location','--proto','=https','--proto-redir','=https','--connect-timeout','20',
+            '--speed-limit','1024','--speed-time','35','--limit-rate',`${settings.bandwidthKiB}k`,'--max-filesize',String(expected),
+            '--continue-at','-','--output',part,url],{signal});
+        if(response.code!==0 || fileBytes(part)!==expected)throw new Error('A library part is unavailable or the download was interrupted. Resume to continue.');
+      } finally {clearInterval(timer);}
+    }
+    return parts;
   }
 
   #room(bytes:number) {

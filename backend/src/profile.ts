@@ -1,11 +1,12 @@
 import { spawn } from 'node:child_process';
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { lstat, readFile, writeFile } from 'node:fs/promises';
 import { ByteLRU, day, migrate, mib, normalize, sha, transaction, writable } from './infra.js';
 import type { Answer, MemoryRecord, Settings } from './contracts.js';
 
 export const defaults: Settings = {
-  mode: 'balanced', online: false, ollama: false, model: '', context: 4096, cacheMiB: 16,
+  mode: 'balanced', online: true, ollama: false, model: '', context: 4096, cacheMiB: 16,
   storageGiB: 100, bandwidthKiB: 5000, background: true, lowResource: false, private: false,
   folder: '', dailyBackup: false, maxLocalTokens: 2400, saveHistory:false,
 };
@@ -92,6 +93,16 @@ export class Profile {
 
   async #master() {
     if (!this.#key) this.#key = (async () => {
+      if (process.platform!=='win32') {
+        const file=join(dirname(this.path),'profile-key');
+        await writeFile(file,randomBytes(32),{mode:0o600,flag:'wx'}).catch(error=>{
+          if(error.code!=='EEXIST')throw error;
+        });
+        const stat=await lstat(file);
+        if(!stat.isFile() || stat.uid!==process.getuid?.() || stat.size!==32 || stat.nlink!==1 || (stat.mode&0o077)!==0)
+          throw new Error('The local profile key must be owned by this account and readable only by its owner.');
+        return readFile(file);
+      }
       const saved = this.config('protected-profile-key');
       if (saved) return Buffer.from(await dpapi(saved,false),'base64');
       const key = randomBytes(32);

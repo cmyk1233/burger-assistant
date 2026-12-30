@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { gzipSync } from 'node:zlib';
+import { zstdCompressSync } from 'node:zlib';
 import { DatabaseSync } from 'node:sqlite';
 import { addVerifiedFacts } from '../dist/facts.js';
 import { Catalog,cleanText } from '../dist/catalog.js';
@@ -19,6 +20,8 @@ import { Jobs } from '../dist/jobs.js';
 import { downloadArchive,readDocument,tarDocuments } from '../dist/datasets.js';
 import { desktopAction } from '../dist/desktop.js';
 import { chooseTarget, Launcher, launcherPhrase, startApps } from '../dist/launcher.js';
+import { ComputerFiles } from '../dist/files.js';
+import { installLibrary } from '../dist/library-pack.js';
 import { Ollama } from '../dist/ollama.js';
 
 async function fixture(context) {
@@ -48,6 +51,63 @@ test('launcher discovers Windows apps, resolves exact names and leaves ambiguous
   assert.equal(chooseTarget(apps, 'Blender').alternatives.length, 2);
   assert.equal(chooseTarget(apps, 'Blender 5.0').target?.appId, 'Blender.Current');
   assert.equal(launcherPhrase('How do I open Blender?'), undefined);
+  assert.deepEqual(launcherPhrase('Can you open Discord for me, please?'),{name:'Discord',kind:undefined});
+  assert.deepEqual(launcherPhrase('Please pull up the Discord website real quick.'),{name:'the Discord',kind:'website'});
+});
+
+test('computer file permissions keep previews local and revoke previous results',async t=>{
+  const f=await fixture(t);
+  const root=await mkdtemp(join(process.cwd(),'burger-files-test-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  await writeFile(join(root,'example notes.txt'),'Safe content');
+  await writeFile(join(root,'.example-secret.txt'),'Excluded');
+  const files=new ComputerFiles(f.profile);
+  const signal=new AbortController().signal;
+  await assert.rejects(files.search('example',signal),/allow a folder/i);
+  await files.add(root);
+  const {matches}=await files.search('example',signal);
+  assert.equal(matches.length,1);
+  assert.equal((await files.read(matches[0].id)).text,'Safe content');
+  files.remove(root);
+  await assert.rejects(files.read(matches[0].id),/search for/i);
+});
+
+test('a compressed library must match its release digest before becoming searchable',async t=>{
+  const f=await fixture(t);
+  const origin=join(f.directory,'source.sqlite');
+  const db=new DatabaseSync(origin);
+  db.exec('CREATE TABLE documents(id INTEGER PRIMARY KEY); INSERT INTO documents VALUES(1)');
+  db.close();
+  const bytes=await readFile(origin);
+  const archive=join(f.directory,'library.zst');
+  await writeFile(archive,zstdCompressSync(bytes));
+  const pack={bytes:bytes.length,sha256:sha(bytes),collections:{}};
+  const signal=new AbortController().signal;
+  await assert.rejects(installLibrary(archive,f.directory,{...pack,sha256:'0'.repeat(64)},signal,()=>{}),/verification failed/);
+  await installLibrary(archive,f.directory,pack,signal,()=>{});
+  assert.deepEqual(await readFile(join(f.directory,'knowledge.sqlite')),bytes);
+  await assert.rejects(installLibrary(archive,f.directory,pack,signal,()=>{}),/already has/);
+});
+
+test('database and local model misses reach research only in connected non-private sessions',async t=>{
+  const f=await fixture(t);
+  const signal=new AbortController().signal;
+  let requests=0;
+  t.mock.method(globalThis,'fetch',async ()=>{
+    requests++;
+    return Response.json({query:{pages:[{title:'Antikythera mechanism',fullurl:'https://en.wikipedia.org/wiki/Antikythera_mechanism',
+      extract:'The Antikythera mechanism is an ancient Greek astronomical calculator.'}]}});
+  });
+  const router=new Router(f.profile,f.catalog,f.legacy,f.retrieval,f.nomic,{answer:async()=>{throw Error('unavailable');}},null,async()=>({}));
+  const question='What is the Antikythera mechanism?';
+  assert.equal((await router.answer(question,'a',signal)).origin,'online');
+  assert.equal((await router.answer(question,'a',signal)).origin,'saved');
+  assert.equal(requests,1);
+  f.profile.configure({private:true});
+  assert.equal((await router.answer(question,'a',signal)).origin,'unavailable');
+  f.profile.configure({private:false,online:false});
+  assert.equal((await router.answer(question,'a',signal)).origin,'unavailable');
+  assert.equal(requests,1);
 });
 
 test('launcher stores local shortcuts and favorites, keeps app identifiers private and rejects unsafe addresses', async t => {

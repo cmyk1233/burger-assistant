@@ -4,7 +4,7 @@ import { join,resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Answer,SystemSnapshot } from './contracts.js';
 import { desktopAction,openLink,runDesktop } from './desktop.js';
-import { Launcher,launcherPhrase } from './launcher.js';
+import { Launcher,launcherPhrase,cleanLaunchRequest } from './launcher.js';
 import { Library } from './library.js';
 import { LocalModel } from './model.js';
 import { listen,speak } from './speech.js';
@@ -19,6 +19,7 @@ import { Router } from './router.js';
 import { Jobs } from './jobs.js';
 import { addVerifiedFacts } from './facts.js';
 import { ByteLRU,mib } from './infra.js';
+import { ComputerFiles } from './files.js';
 
 const home=resolve(process.argv[2]??'data');
 mkdirSync(home,{recursive:true});
@@ -31,6 +32,7 @@ const legacy=new Library(directory);
 const catalog=new Catalog(directory);
 const profile=new Profile(directory);
 const launcher=new Launcher(profile);
+const files=new ComputerFiles(profile);
 const local=new LocalModel(home);
 const nomic=new Nomic(directory,home);
 const ollama=new Ollama();
@@ -43,6 +45,13 @@ if(nomic.installed && !catalog.db.prepare('SELECT 1 FROM checkpoints WHERE key=?
   catalog.db.prepare('INSERT INTO checkpoints VALUES(?,?)').run('initial-semantic-job','scheduled');
 }
 jobs.start();
+try {
+  const pack=readFileSync(join(home,'pending-library.txt'),'utf16le').replace(/^\uFEFF/,'').trim();
+  if(pack && !legacy.stats().bytes && !catalog.db.prepare("SELECT 1 FROM checkpoints WHERE key='installer-library'").get()) {
+    jobs.enqueue('library-pack','Install the full offline library',{path:pack});
+    catalog.db.prepare("INSERT OR IGNORE INTO checkpoints VALUES('installer-library','queued')").run();
+  }
+} catch { /* The standard installer has no companion library. */ }
 
 let device:{at:number;value:Hardware}|undefined;
 let detecting:Promise<Hardware>|undefined;
@@ -116,7 +125,20 @@ async function ask(text:string,session:string,signal:AbortSignal):Promise<Answer
     ? aliases.get(text.toLowerCase()) ?? (text.length<=60 && !/\bwhat|how|why\b/i.test(text)
       ? (await profile.memories(80)).find(record=>record.kind==='automation'&&record.title.toLowerCase()===text.toLowerCase())?.text
       : undefined):undefined;
-  const command=shortcut??text;
+  const command=cleanLaunchRequest(shortcut??text);
+  const fileRequest=command.match(/^(?:please )?(find|open|read) (?:my |the )?(?:file|folder)(?: called| named)?\s+(.+?)\s*[!?]*$/i);
+  if(fileRequest) {
+    const result=await files.search(fileRequest[2],signal);
+    const [item]=result.matches;
+    if(!item)return {text:result.limited?'No match in the files I checked. Try a smaller folder or a more exact name.':'No match in the folders you allowed.',origin:'unavailable',sources:[]};
+    if(result.matches.length===1 && fileRequest[1].toLowerCase()==='read') {
+      const preview=await files.read(item.id);
+      return {text:`${preview.name}\n\n${preview.text.slice(0,4500)}${preview.text.length>4500?'\n\nOpen Computer Files to see more.':''}`,origin:'tool',sources:[]};
+    }
+    if(result.matches.length===1 && !result.limited && fileRequest[1].toLowerCase()==='open')
+      return runComputer(session,signal,async control=>({text:`Opened ${await files.open(item.id,control)}.`,origin:'desktop',sources:[]}));
+    return {text:result.matches.slice(0,8).map(match=>match.path).join('\n')+'\n\nSelect a result in Computer Files to open it.',origin:'tool',sources:[]};
+  }
   const named=launcherPhrase(command);
   const webAction=named?.kind==='website'?desktopAction(`open ${named.name}`):undefined;
   const action=desktopAction(command,previousChannel.get(session))
@@ -167,6 +189,13 @@ async function handle({method,params={}}:Request) {
   if(method==='system') return snapshot();
   if(method==='knowledge') {
     if(params.action==='emergency-stop') {computer.forEach(controller=>controller.abort());return;}
+    if(params.action==='files-roots')return files.roots();
+    if(params.action==='files-allow')return files.add(String(params.path??''));
+    if(params.action==='files-revoke')return files.remove(String(params.path??''));
+    if(params.action==='files-search')return files.search(String(params.query??''),AbortSignal.timeout(12_000));
+    if(params.action==='files-read')return files.read(String(params.id??''));
+    if(params.action==='files-open')return runComputer('files',new AbortController().signal,async signal=>({
+      text:`Opened ${await files.open(String(params.id??''),signal)}.`,origin:'desktop',sources:[]}));
     if(params.action==='launcher-list') return launcher.items(params.refresh===true);
     if(params.action==='launcher-open') {
       const target=await launcher.selected(String(params.id??''));

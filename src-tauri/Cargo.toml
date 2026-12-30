@@ -1,6 +1,6 @@
 [package]
 name = "burger-desktop"
-version = "0.2.0"
+version = "0.3.0"
 license = "MIT"
 description = "Burger desktop assistant"
 edition = "2021"

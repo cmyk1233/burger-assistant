@@ -1,0 +1,16 @@
+{
+  "bytes": 27228106752,
+  "compressedBytes": 12841654835,
+  "sha256": "a9b587d6b43b97220ecdd64eb2b0fc8bdb2d27ea8c5987e20c9941ac43620a7a",
+  "collections": {
+    "English Wikipedia": 5626374,
+    "astronomy.stackexchange.com": 7228,
+    "bicycles.stackexchange.com": 10049,
+    "biology.stackexchange.com": 12452,
+    "cooking.stackexchange.com": 13423,
+    "diy.stackexchange.com": 28443,
+    "earthscience.stackexchange.com": 2768,
+    "gaming.stackexchange.com": 61125,
+    "travel.stackexchange.com": 19347
+  }
+}

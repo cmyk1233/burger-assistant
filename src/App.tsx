@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
-  Activity, ArrowUp, AudioLines, Cpu, Database, FlaskConical, Grid2X2, Keyboard, MemoryStick, MessageCirclePlus, Mic,
+  Activity, ArrowUp, AudioLines, Cpu, Database, FlaskConical, FolderSearch, Grid2X2, Keyboard, MemoryStick, MessageCirclePlus, Mic,
   PanelRightClose, PanelRightOpen, Sparkles, Square,
 } from 'lucide-react';
 import { ActivityPanel, panelTabs } from './ActivityPanel';
@@ -9,6 +9,7 @@ import { BurgerFace, BurgerOrb, Waveform } from './BurgerOrb';
 import { assistant, desktop, formatLibrarySize } from './local';
 import { KnowledgeDashboard } from './KnowledgeDashboard';
 import { LauncherPanel } from './LauncherPanel';
+import { ComputerFiles } from './ComputerFiles';
 import { metrics, openingMessage, previewReply, voiceLabels } from './preview';
 import type { ChatMessage, Command, PanelView, VoiceState } from './preview';
 import type { Answer, SystemSnapshot } from '../backend/src/contracts';
@@ -33,6 +34,7 @@ export function App() {
   const [system, setSystem] = useState<SystemSnapshot>();
   const [knowledgeOpen,setKnowledgeOpen]=useState(false);
   const [launcherOpen,setLauncherOpen]=useState(false);
+  const [filesOpen,setFilesOpen]=useState(false);
   const session=useRef(crypto.randomUUID());
   const nextCommandId = useRef(1);
   const active = useRef<Operation | null>(null);
@@ -182,7 +184,7 @@ export function App() {
   }
 
   const onKeyboardShortcut = useEffectEvent((event: KeyboardEvent) => {
-    if (knowledgeOpen || launcherOpen || event.defaultPrevented || event.repeat || event.isComposing) return;
+    if (knowledgeOpen || launcherOpen || filesOpen || event.defaultPrevented || event.repeat || event.isComposing) return;
 
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
       event.preventDefault();
@@ -226,6 +228,9 @@ export function App() {
         </div>
         {desktop ? (
           <div className="topbar-tools">
+            <button type="button" className="preview-badge library-badge" onClick={() => setFilesOpen(true)}>
+              <FolderSearch size={14} aria-hidden="true" /> Computer Files
+            </button>
             <button type="button" className="preview-badge library-badge" onClick={() => setLauncherOpen(true)}>
               <Grid2X2 size={14} aria-hidden="true" /> Apps &amp; Websites
             </button>
@@ -392,6 +397,7 @@ export function App() {
       </div>
       {knowledgeOpen && <KnowledgeDashboard onClose={()=>setKnowledgeOpen(false)}/>}
       {launcherOpen && <LauncherPanel onClose={()=>setLauncherOpen(false)}/>}
+      {filesOpen && <ComputerFiles onClose={()=>setFilesOpen(false)}/>}
     </div>
   );
 }

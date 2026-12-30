@@ -225,6 +225,14 @@ async function audioAction(action:Action,signal:AbortSignal) {
 
 export async function runDesktop(action: Action, signal: AbortSignal, directory?:string): Promise<Answer> {
   signal.throwIfAborted();
+  if(process.platform!=='win32') {
+    const folder=[...folders.values()].includes(action.name)?join(homedir(),action.name):undefined;
+    if(!action.url&&!folder)throw new Error('This desktop action is unavailable on this platform.');
+    const {processRun}=await import('./datasets.js');
+    const result=await processRun(process.platform==='darwin'?'/usr/bin/open':'xdg-open',[action.url?webUrl(action.url).href:folder!],{signal});
+    if(result.code!==0)throw new Error(`The system could not open ${action.name}.`);
+    return {text:`Opened ${action.name}.`,origin:'desktop',sources:[]};
+  }
   if(action.control) return audioAction(action,signal);
   if(!action.file) throw new Error(`${action.name} wasn’t found in its standard Windows installation folder.`);
   const verified=action.verify && directory ? await channelWindow(action,directory,signal) : false;
@@ -236,5 +244,13 @@ export async function runDesktop(action: Action, signal: AbortSignal, directory?
 }
 
 export async function openLink(href: string) {
-  await launch(explorer, [webUrl(href).href]);
+  await runDesktop(website('website',webUrl(href)),new AbortController().signal);
+}
+
+export async function openLocalPath(path:string,signal:AbortSignal) {
+  signal.throwIfAborted();
+  if(process.platform==='win32') return launch(explorer,[path]);
+  const {processRun}=await import('./datasets.js');
+  const result=await processRun(process.platform==='darwin'?'/usr/bin/open':'xdg-open',[path],{signal});
+  if(result.code!==0)throw new Error('The system could not open this item.');
 }

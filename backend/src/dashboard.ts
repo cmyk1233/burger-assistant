@@ -133,6 +133,7 @@ export class Dashboard {
         const kind=value(params,'kind');
         const path=value(params,'path');
         const destination=value(params,'destination');
+        if(kind==='library-pack') return this.jobs.enqueue(kind,'Install the full offline library',{path,source:params.download===true?'release':undefined});
         if(kind==='dataset') {
           const source=approved.find(item=>item.id===id);
           if(!source) throw new Error('Unknown approved dataset.');

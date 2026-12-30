@@ -1,10 +1,14 @@
 # Burger
 
-Burger is an open-source Windows desktop assistant with a React and TypeScript interface, a Rust/Tauri shell, and a local Node.js backend. It opens apps and websites, answers questions from a local library, and supports optional local AI.
+Burger is an open-source desktop assistant with a React and TypeScript interface, a Rust/Tauri shell, and a local Node.js backend. It opens apps and websites, searches approved folders, answers from a local library, and supports optional local AI.
 
 ## Download Burger
 
-Download the Windows x64 setup file and its checksum from [Releases](../../releases/latest). The current-user installer includes Node.js. **Apps & Websites**, calculations, and built-in sourced facts work on a fresh install. Add larger datasets from **Knowledge & Memory → Imports** or install an optional local model as described below.
+Get the installer for your platform from [Releases](../../releases/latest). The Windows, macOS, and Linux builds include Node.js. Voice dictation and Windows media commands use Windows integrations. App and website launching, file search, and the knowledge library work across the supported desktops.
+
+The full Windows ZIP contains the installer and a **Burger Library** folder. Extract them together and run setup. On first launch, Burger starts expanding and verifying the library. **Knowledge & Memory → Imports** shows progress and can also install an extracted `knowledge.sqlite.zst` or download the release library. Allow about 38 GiB for the compressed download and expanded database on the same drive. Existing libraries remain in place.
+
+The compressed library distributes public source material with links and per-record licenses. The source editions are the [Wikimedia English dataset](https://huggingface.co/datasets/wikimedia/wikipedia), [Wikipedia content reuse terms](https://foundation.wikimedia.org/wiki/Policy:Terms_of_Use), and [Stack Exchange public archives](https://archive.org/details/stackexchange) under [the applicable CC BY-SA versions](https://stackoverflow.com/help/licensing). The release archives exclude personal profiles, conversation history, local documents, and saved shortcuts.
 
 The included runtime and dependencies have their own notices in the installation's `licenses` folder. Burger's source code is available under the [MIT License](LICENSE). Imported datasets and model weights have separate upstream licenses.
 
@@ -21,11 +25,13 @@ npm.cmd run tauri dev
 
 `npm.cmd run dev` starts the mock browser preview on port 1420. Stop that preview before starting `tauri dev` on the same port. Build a Windows debug executable with `npm.cmd run tauri -- build --debug --no-bundle`.
 
-Build the Windows installer with `npm.cmd run package:windows`. This downloads and verifies the pinned Node runtime, generates dependency notices, then writes the setup file and SHA-256 checksum to `release/`.
+Build a native installer with `npm run package:desktop`. This verifies the pinned Node runtime, generates dependency notices, then writes the installer and SHA-256 checksum to `release/`. Build each installer on the corresponding platform.
 
 ## Ask or control
 
 - Open **Apps & Websites** to search apps registered with the Windows Start menu, bookmark a website, and favorite frequently used shortcuts. Try `Open Calculator`, `Launch Blender`, `Open the Discord app`, or `Visit GitHub`. Burger asks you to select an item when several apps match the same name.
+- In **Computer Files**, allow folders or drive roots to search. Try `Find file called project notes`, then choose a result to preview or open. Search skips hidden and protected folders and stays on the device.
+- When local evidence falls short, Burger can check Wikipedia or MDN and return a relevant answer with its source. Turn **Allow online research and approved downloads** off in Knowledge & Memory to keep searches local. Explicitly saved offline and privacy settings are respected.
 - Press **Ctrl+K** to focus the command bar. Use **Space** or click Burger to talk, and press **Esc** to cancel. Native voice uses Windows speech recognition and read-aloud.
 - Ask `What is the captial of frnace?` to try a misspelled question. Follow `What engine does a 2013 Ford Taurus Limited have?` with `How much horsepower does it make?` to test vehicle context. Use `Search the library for solar eclipses` for passages.
 - Try `Open YouTube and search CORE and wait on their channel page`. Burger opens the verified CORE channel in your browser and leaves it open. Use `Open the YouTube channel @handle` to go directly to another channel, or `Search YouTube for a name` to open search results. [CORE channel](https://www.youtube.com/@createownruneverything)

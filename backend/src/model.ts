@@ -34,7 +34,7 @@ export class LocalModel {
 
   constructor(directory: string) {
     const model = join(directory, 'model');
-    this.#runner = join(model, 'runtime', 'llama-server.exe');
+    this.#runner = join(model, 'runtime', process.platform === 'win32' ? 'llama-server.exe' : 'llama-server');
     this.#file = join(model, 'Qwen3-4B-Q4_K_M.gguf');
   }
 

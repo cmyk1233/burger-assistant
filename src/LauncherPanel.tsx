@@ -90,12 +90,12 @@ export function LauncherPanel({ onClose }: { onClose: () => void }) {
             <label>Address <input value={url} onChange={event => setUrl(event.target.value)} required maxLength={2000} placeholder="example.com" /></label>
             <button type="submit" className="knowledge-button" disabled={busy}>Save website</button>
           </form>}
-          {!items && !status && <p>Reading your Windows app list…</p>}
+          {!items && !status && <p>Reading your installed apps…</p>}
           {visible?.length === 0 && <p>{query ? 'No shortcuts match your search.' : 'No shortcuts in this view yet.'}</p>}
           <ul className="launcher-list" aria-label="Shortcuts">
             {visible?.map(item => <li className="launcher-item" key={item.id}>
               <span className="launcher-item-icon">{item.kind === 'app' ? <AppWindow size={17} /> : <Globe size={17} />}</span>
-              <div className="launcher-item-text"><strong>{item.name}</strong><small>{item.kind === 'app' ? 'Windows app' : new URL(item.url!).hostname}</small></div>
+              <div className="launcher-item-text"><strong>{item.name}</strong><small>{item.kind === 'app' ? 'Installed app' : new URL(item.url!).hostname}</small></div>
               <button type="button" className="icon-button" aria-label={`Favorite ${item.name}`} aria-pressed={item.favorite}
                 disabled={busy} onClick={() => void perform(async () => {
                   await assistant.knowledge('launcher-favorite', { id: item.id });

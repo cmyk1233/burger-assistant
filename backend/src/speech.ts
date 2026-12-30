@@ -24,6 +24,7 @@ function runSpeech(script: string, input: string, signal: AbortSignal) {
 }
 
 export function listen(signal: AbortSignal) {
+  if(process.platform!=='win32') throw new Error('Voice dictation is available on Windows. Type a request on this platform.');
   return runSpeech(`
     $ErrorActionPreference = 'Stop'
     Add-Type -AssemblyName System.Speech
@@ -51,6 +52,17 @@ export function listen(signal: AbortSignal) {
 }
 
 export function speak(text: string, signal: AbortSignal) {
+  if(process.platform!=='win32') {
+    const mac=process.platform==='darwin';
+    return new Promise<string>((resolve,reject)=>{
+      const child=spawn(mac?'/usr/bin/say':'spd-say',mac?['-f','-']:['--wait','--',text.slice(0,1400)],
+        {signal,stdio:[mac?'pipe':'ignore','ignore','ignore']});
+      child.stdin?.on('error',()=>{});
+      child.stdin?.end(text.slice(0,1400));
+      child.once('error',reject);
+      child.once('close',code=>code===0?resolve(''):reject(new Error('Speech playback is unavailable.')));
+    });
+  }
   return runSpeech(`
     $ErrorActionPreference = 'Stop'
     Add-Type -AssemblyName System.Speech
